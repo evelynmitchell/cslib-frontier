@@ -16,7 +16,8 @@ untrusted branches, so the `fly-runner` job runs only for `push` to `main` and `
    runner configuration labelled `fly-<run id>-<attempt>`, starts a Machine from
    `registry.fly.io/<app>:latest` with that configuration, and waits until GitHub reports the runner
    online.
-2. `lean-checks` runs on that label. The Machine's [entrypoint](entrypoint.sh) puts the runner's
+2. `lean-checks` runs on that label, in a Debian stable ([`Dockerfile`](Dockerfile)) image. The
+   Machine's [entrypoint](entrypoint.sh) puts the runner's
    home (work folder and `~/.elan`) in memory, because a Fly Machine's root filesystem is limited to
    8 GB and a build needs about 30 GB. It runs exactly one job, then exits.
 3. `fly-runner-cleanup` deletes the Machine and the runner registration if anything is left, for
