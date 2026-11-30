@@ -150,14 +150,52 @@ jobs:
       - name: "Documentation pins"
         run: python3 -B scripts/check_docs.py --config-only
 
-  lean-checks:
+  # Starts a one-job runner on a Fly Machine for pushes to `main` and merge groups when the
+  # repository variable FLY_RUNNER_APP names the Fly app (.github/fly-runner/README.md). Pull
+  # requests never start one: a self-hosted runner must not run untrusted code. If the Machine
+  # cannot be started, `lean-checks` falls back to the runner selected below.
+  fly-runner:
     needs: select-checks
-    if: needs.select-checks.outputs.lean == 'true'
-    # Pushes to `main` run on the runner named by MAIN_BUILD_RUNNER when set, and merge groups run
-    # on MERGE_GROUP_RUNNER when set; larger runners are billed even in public repositories. Pull
-    # requests, manual runs, and events whose variable is unset always use the standard runner.
-    # Delete either variable to return to `ubuntu-24.04` without a commit (scripts/cache/README.md).
-    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.MAIN_BUILD_RUNNER || github.event_name == 'merge_group' && vars.MERGE_GROUP_RUNNER || 'ubuntu-24.04' }}
+    if: >-
+      vars.FLY_RUNNER_APP != '' && needs.select-checks.outputs.lean == 'true' &&
+      (github.event_name == 'push' && github.ref == 'refs/heads/main' ||
+      github.event_name == 'merge_group')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      label: ${{ steps.start.outputs.label }}
+      machine: ${{ steps.start.outputs.machine }}
+      runner: ${{ steps.start.outputs.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/fly-runner
+      - name: Start a Fly Machine runner
+        id: start
+        continue-on-error: true
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          FLY_RUNNER_GITHUB_TOKEN: ${{ secrets.FLY_RUNNER_GITHUB_TOKEN }}
+          FLY_APP: ${{ vars.FLY_RUNNER_APP }}
+          FLY_CPUS: ${{ vars.FLY_RUNNER_CPUS }}
+          FLY_MEMORY_MB: ${{ vars.FLY_RUNNER_MEMORY_MB }}
+          FLY_REGION: ${{ vars.FLY_RUNNER_REGION }}
+        run: .github/fly-runner/start.sh
+
+  lean-checks:
+    needs: [select-checks, fly-runner]
+    if: >-
+      !cancelled() && needs.select-checks.result == 'success' &&
+      needs.select-checks.outputs.lean == 'true'
+    # Pushes to `main` and merge groups run on the Fly Machine started by `fly-runner` when there
+    # is one. Otherwise pushes to `main` run on the runner named by MAIN_BUILD_RUNNER when set, and
+    # merge groups run on MERGE_GROUP_RUNNER when set; larger runners are billed even in public
+    # repositories. Pull requests, manual runs, and events whose variable is unset always use the
+    # standard runner. Delete a variable to return to `ubuntu-24.04` without a commit
+    # (scripts/cache/README.md).
+    runs-on: ${{ needs.fly-runner.outputs.label || github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.MAIN_BUILD_RUNNER || github.event_name == 'merge_group' && vars.MERGE_GROUP_RUNNER || 'ubuntu-24.04' }}
     outputs:
       publication: ${{ steps.upload-publication.outputs.artifact-id }}
     permissions:
@@ -575,6 +613,28 @@ jobs:
           steps.disk-sample.outcome == 'success'
         continue-on-error: true
         run: python3 -B scripts/ci/runner_disk.py report
+  # Removes the Fly Machine and runner registration if `lean-checks` was cancelled or never
+  # reached the runner; after a finished job both are already gone.
+  fly-runner-cleanup:
+    needs: [fly-runner, lean-checks]
+    if: always() && needs.fly-runner.outputs.machine != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/fly-runner
+      - name: Destroy the Fly Machine runner
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          FLY_RUNNER_GITHUB_TOKEN: ${{ secrets.FLY_RUNNER_GITHUB_TOKEN }}
+          FLY_APP: ${{ vars.FLY_RUNNER_APP }}
+          FLY_MACHINE: ${{ needs.fly-runner.outputs.machine }}
+          FLY_RUNNER_ID: ${{ needs.fly-runner.outputs.runner }}
+        run: .github/fly-runner/stop.sh
+
   # Keep the existing required-check context while source-only and Lean validation overlap. The
   # Lean job may prepare an unused publication artifact when source validation fails, but no
   # publisher consumes it unless this aggregator succeeds.

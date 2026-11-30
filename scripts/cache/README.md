@@ -223,6 +223,10 @@ standard runner without a commit. A pull request from a branch of this repositor
 of the workflow, so these expressions do not stop a branch from naming a billed runner; restrict
 the runner group in the organization's settings for that.
 
+To run these builds on a one-job Fly Machine instead, see
+[`.github/fly-runner`](../../.github/fly-runner/README.md); it takes precedence over both variables
+when `FLY_RUNNER_APP` is set and falls back to them if the Machine cannot start.
+
 ## Merge-queue handoff
 
 After all required checks pass, a merge-group run packages its root `.lake/build` outputs in a

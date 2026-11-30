@@ -1,0 +1,43 @@
+name: Fly runner image
+
+# Builds the one-job Actions runner image in .github/fly-runner and pushes it to the Fly app named by
+# the repository variable FLY_RUNNER_APP, as `registry.fly.io/<app>:latest`. Monthly rebuilds keep
+# the bundled Actions runner current; an outdated runner updates itself at every start.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/fly-runner/**
+      - .github/workflows/fly-runner-image.yml
+  schedule:
+    - cron: "17 4 3 * *"
+  workflow_dispatch:
+
+concurrency:
+  group: fly-runner-image
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: vars.FLY_RUNNER_APP != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/fly-runner
+      - name: Install flyctl
+        run: |
+          curl -fsSL https://fly.io/install.sh | sh
+          echo "$HOME/.fly/bin" >> "$GITHUB_PATH"
+      - name: Build and push the runner image with Fly's remote builder
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          FLY_APP: ${{ vars.FLY_RUNNER_APP }}
+        working-directory: .github/fly-runner
+        run: >-
+          flyctl deploy --app "$FLY_APP" --config fly.toml --build-only --push
+          --image-label latest --remote-only

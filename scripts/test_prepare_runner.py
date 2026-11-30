@@ -107,7 +107,8 @@ class PrepareRunnerTests(unittest.TestCase):
 
     def test_only_authorized_jobs_can_select_a_billed_runner(self):
         lean_selected = (
-            "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && "
+            "${{ needs.fly-runner.outputs.label || "
+            "github.event_name == 'push' && github.ref == 'refs/heads/main' && "
             "vars.MAIN_BUILD_RUNNER || github.event_name == 'merge_group' && "
             "vars.MERGE_GROUP_RUNNER || 'ubuntu-24.04' }}"
         )
@@ -137,6 +138,13 @@ class PrepareRunnerTests(unittest.TestCase):
         lean_job = lean.split("  lean-checks:\n", 1)[1].split("\n  ci-checks:\n", 1)[0]
         self.assertIn(f"    runs-on: {lean_selected}\n", lean_job)
         self.assertNotIn("pull_request", lean_selected)
+        # The Fly Machine label comes only from a job that pull requests never run.
+        fly_job = lean.split("  fly-runner:\n", 1)[1].split("\n  lean-checks:\n", 1)[0]
+        fly_if = fly_job.split("    if: >-\n", 1)[1].split("    runs-on:", 1)[0]
+        self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", fly_if)
+        self.assertIn("github.event_name == 'merge_group'", fly_if)
+        self.assertNotIn("pull_request", fly_if)
+        self.assertNotIn("workflow_dispatch", fly_if)
         docs = (ROOT / ".github/workflows/docs.yml").read_text()
         docs_job = docs.split("  docs:\n", 1)[1].split("\n  deploy:\n", 1)[0]
         self.assertIn(f"    runs-on: {docs_selected}\n", docs_job)
