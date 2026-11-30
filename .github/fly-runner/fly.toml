@@ -1,0 +1,4 @@
+# Build configuration for the runner image; the app name is passed with `--app`. The app serves
+# nothing: its Machines are started one per CI run by start.sh.
+[build]
+  dockerfile = "Dockerfile"
