@@ -40,9 +40,10 @@ open _root_.Turing.MultiTapeTM.ComputableInPolyTime
 
 /-! ### Gödelian padded deciders -/
 
-/-- Gödelian padded decider (after Hartmanis and Hopcroft 1976, unrefereed *SIGACT News* article,
-and Aaronson 2003, unrefereed survey column; locators not verified): runs `f x`, flipping the
-answer whenever `d_con` outputs `[false]` within `|x|` steps on some input `m < |x|`. -/
+/-- Gödelian padded decider (after Hartmanis and Hopcroft 1976, unrefereed *SIGACT News*
+8(4):13-24, locator not verified, and Aaronson 2003, unrefereed survey column, §3.1, Theorem 2,
+pp. 7-8 of author PDF): runs `f x`, flipping the answer whenever `d_con` outputs `[false]` within
+`|x|` steps on some input `m < |x|`. -/
 @[expose] def godelPaddedFun (d_con : Pi1Form) (f : List Bool → Bool) (x : List Bool) : Bool :=
   if hasBoundedRefutation d_con x.length then !f x else f x
 
@@ -219,9 +220,11 @@ theorem forall_diagPolyCheck_eq_true_iff (c : ℕ) :
     | zero => rfl
     | succ m => simpa only [diagPolyCheck, beq_iff_eq] using hx (Ladner.word m)
 
-/-- Uniform machine-grounded `Σ₂⁰` sentence asserting `{x | diagonal x = true} ∈ P encBits`:
-compiled from `diagPolyCheck` via `exists_sigma2Form_ne_nil_of_isComputable`, retaining pointwise
-`Universal.runBool` soundness and eventual completeness. -/
+/-- Extensional semantic `Σ₂⁰` witness asserting `{x | diagonal x = true} ∈ P encBits`: chosen from
+`diagPolyCheck` via `compileSigma2Form` (`Classical.choose`), retaining pointwise
+`Universal.runBool` soundness and eventual completeness. First-order `PA`/`ZFC` instantiation
+requires a canonical, `T`-provably-total/sound description rather than this `Classical.choose`
+witness. -/
 noncomputable def diagEasyForm : Sigma2Form :=
   compileSigma2Form isComputable_diagPolyCheck
 
@@ -249,10 +252,9 @@ theorem diagEasyForm_holds_iff_mem_P :
 
 /-- Combined diagonal separation and r.e. bridge-theory unprovability: for an exponential total
 growth description `H`, `{x | diagonal x = true} ∈ EXP \ P` lies outside
-`BlockInfinitelyOften encBits H.clockedGrowth (DTIME ...)` for every `C : ℕ`, while the sound,
-recursively enumerable (`IsRE`), `Σ₁`-complete system
-`T := reArithSystem (satBlockBridgeAx H) (satBlockBridgeAx_sound H)` satisfies the `SAT`
-interval-hardness bridge (`ProvesSatBlockImpliesHard T.ProvesPi1ImpPi2 H`) yet fails to prove
+`BlockInfinitelyOften encBits H.clockedGrowth (DTIME ...)` for every `C : ℕ`, while a sound,
+recursively enumerable (`IsRE`), `Σ₁`-complete `reArithSystem` satisfies the `SAT`
+interval-hardness bridge (`ProvesSatBlockImpliesHard T.ProvesPi1ImpPi2 H φ s`) yet fails to prove
 `¬ diagEasyForm` in both `T` and `pi1TrueExtension T` (contrast Ben-David and Halevi 1992,
 unrefereed Technion TR 714, locator not verified, where the separated language here is `diagonal`
 rather than `SAT`). -/
@@ -263,27 +265,34 @@ theorem reArithSystem_unprovable_diagEasyForm_notMem_blockIO :
       (Pi2NegHolds diagEasyForm ↔ {x | diagonal x = true} ∉ P encBits) ∧
       T.IsRE ∧
       T.IsSigma1Complete ∧
-      ProvesSatBlockImpliesHard T.ProvesPi1ImpPi2 H ∧
+      (∃ (φ : ℕ → Pi1Form) (s : Sigma2Form),
+        ProvesSatBlockImpliesHard T.ProvesPi1ImpPi2 H φ s) ∧
       ¬ T.ProvesPi2 diagEasyForm ∧
       ¬ (pi1TrueExtension T).ProvesPi2 diagEasyForm ∧
       ∀ C : ℕ, {x | diagonal x = true} ∉ BlockInfinitelyOften encBits H.clockedGrowth
         (DTIME encBits (fun n => (n + 1) ^ (C * (slowInverse H.desc n + 1)))) := by
   obtain ⟨d_H, htot, hexp⟩ := exists_expGrowthDesc
   let H : TotalGrowthDesc := ⟨d_H, htot⟩
-  let T := reArithSystem (satBlockBridgeAx H) (satBlockBridgeAx_sound H)
+  let φ := satBlockHardPi1 H.desc H.total
+  have hφ := fun M => (runBool_satBlockHardPi1_spec H.desc H.total M).2
+  have hs := runBool_levinSatForm_spec.2
+  have hSound := singleTargetBridgeAx_sat_sound H hφ hs
+  let T := reArithSystem (singleTargetBridgeAx φ levinSatForm) hSound
   have hunprov_ext : ¬ (pi1TrueExtension T).ProvesPi2 diagEasyForm := by
     rw [pi1TrueExtension_reArithSystem_provesPi2_iff]
     rintro (h1 | ⟨_, _, heq, -⟩)
     · have hEq := runBool_diagEasyForm_spec.2.1 (0, 0) 1 false (runBool_one_of_emitsFalseStep1 h1 _)
       simp at hEq
     · have hfn := congrFun (eq_of_computesBool runBool_diagEasyForm_spec.2
-        (congrArg Sigma2Form.desc heq ▸ runBool_levinSatForm_spec.2)) (0, 0)
+        (congrArg Sigma2Form.desc heq ▸ hs)) (0, 0)
       simp at hfn
   exact ⟨H, T, setOf_diagonal_mem_EXP, diagonal_notMem_P,
     not_exists.symm.trans (not_congr diagEasyForm_holds_iff_mem_P),
-    reArithSystem_isRE (satBlockBridgeAx_sound H) (isRE_satBlockBridgeAx H),
+    reArithSystem_isRE hSound
+      (isRE_singleTargetBridgeAx (computableInPolyTime_satBlockHardPi1 H.desc H.total)
+        levinSatForm),
     reArithSystem_isSigma1Complete _ _,
-    reArithSystem_satBlockBridgeAx_provesSatBlockImpliesHard H,
+    ⟨φ, levinSatForm, hφ, hs, fun M => Or.inl ⟨rfl, M, rfl⟩⟩,
     fun hp => hunprov_ext (T.provesPi2_in_pi1TrueExtension hp), hunprov_ext,
     fun C => diagonal_notMem_blockIO_DTIME htot (fun k => by have := hexp k; omega) C⟩
 
@@ -330,10 +339,10 @@ theorem jekyllSpike_notMem_interval {H : ℕ → ℕ} (hInc : StrictMono H) (i j
   · have := lt_trans (Nat.lt_succ_self (H (H (jekyllAnchor H j)))) (strictMono_jekyllSpike hInc hgt)
     omega
 
-/-- Sparse-spike ("Jekyll-and-Hyde") separation language for `H` (after Aaronson 2003, Section 5,
-unrefereed survey column; locator not verified): coincides with `timeDiagonal (2 ^ ·)` on the
-isolated diagonal spikes `jekyllSpike H j` and is empty on all other lengths (in particular on
-every massive interval `[H (jekyllAnchor H j), H (H (jekyllAnchor H j))]`). -/
+/-- Sparse-spike ("Jekyll-and-Hyde") separation language for `H`: coincides with
+`timeDiagonal (2 ^ ·)` on the isolated diagonal spikes `jekyllSpike H j` and is empty on all other
+lengths (in particular on every massive interval
+`[H (jekyllAnchor H j), H (H (jekyllAnchor H j))]`). -/
 @[expose] def jekyllHydeLanguage (H : ℕ → ℕ) : Set (List Bool) :=
   {x | (∃ j, x.length = jekyllSpike H j) ∧ timeDiagonal (fun n => 2 ^ n) x = true}
 
@@ -388,9 +397,8 @@ theorem jekyllHydeLanguage_notMem_DTIME {H : ℕ → ℕ} (hInc : StrictMono H) 
     clockedDiagonal_desc eS tm pad (fun m => 2 ^ m) hhalt hout] at hgx
   cases h : g x <;> simp [h] at hgx
 
-/-- Unconditional separation `BlockInfinitelyOften encBits H (P encBits) \ DTIME(2 ^ (n / 4))`
-(after Aaronson 2003, Section 5, unrefereed survey column; locator not verified): for every
-strictly increasing `H : ℕ → ℕ`, `jekyllHydeLanguage H` belongs to
+/-- Unconditional separation `BlockInfinitelyOften encBits H (P encBits) \ DTIME(2 ^ (n / 4))`:
+for every strictly increasing `H : ℕ → ℕ`, `jekyllHydeLanguage H` belongs to
 `BlockInfinitelyOften encBits H (P encBits)` yet lies outside
 `DTIME encBits (fun n => 2 ^ (n / 4))`. Note that `jekyllHydeLanguage H` is a synthetic diagonal
 language (not `NP`-complete and not `SAT`), and membership in `EXP encBits` is proved below only

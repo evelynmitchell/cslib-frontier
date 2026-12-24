@@ -135,7 +135,7 @@ def agmwSimStepBackdoor (q : HComMulBackdoor) (s : HComMulState) :
   | .computeMul mId corruptShare =>
     if mId < s.cap then
       let slot := s.mulSlots mId
-      if slot.shares.isNone then
+      if slot.shares.isNone && !(slot.aborted 0 && slot.aborted 1) then
         match slot.req 0, slot.req 1 with
         | some sp0, some sp1 =>
           if sp0 = sp1 then
@@ -152,15 +152,17 @@ def agmwSimStepBackdoor (q : HComMulBackdoor) (s : HComMulState) :
   | .commitMulOut mId i =>
     if mId < s.cap then
       let slot := s.mulSlots mId
-      match slot.req 0, slot.shares with
-      | some sp, some (u, v) =>
-        let idOut := if i = 0 then sp.idU else sp.idV
-        let share := if i = 0 then u else v
-        if (agmwBank s i).bits idOut = none then
-          let slot' := { slot with outCommitted := Function.update slot.outCommitted i true }
-          (.ack, (s.setMul mId slot').setBankBit i idOut share)
-        else (.ack, s)
-      | _, _ => (.ack, s)
+      if !slot.aborted i then
+        match slot.req 0, slot.shares with
+        | some sp, some (u, v) =>
+          let idOut := if i = 0 then sp.idU else sp.idV
+          let share := if i = 0 then u else v
+          if (agmwBank s i).bits idOut = none then
+            let slot' := { slot with outCommitted := Function.update slot.outCommitted i true }
+            (.ack, (s.setMul mId slot').setBankBit i idOut share)
+          else (.ack, s)
+        | _, _ => (.ack, s)
+      else (.ack, s)
     else (.ack, s)
   | .deliverMul mId i =>
     if mId < s.cap then
@@ -456,9 +458,11 @@ private theorem agmw_stepBackdoor_eq_sim_of_ne_empty (q : HComMulBackdoor) (s : 
     split_ifs <;> try rfl
     dsimp only [agmwBank]
     cases (s.hcomAnd.hcom.bank 0).bits _ <;> cases (s.hcomAnd.hcom.bank 1).bits _ <;> rfl
-  | commitMulOut mId _ =>
+  | commitMulOut mId i =>
     dsimp only [HComMulState.stepBackdoor, agmwSimStepBackdoor, agmwBank]
     by_cases h1 : mId < s.cap <;> simp only [h1, ↓reduceIte]
+    by_cases ha : (!(s.mulSlots mId).aborted i) = true <;>
+      simp only [ha, Bool.false_eq_true, ↓reduceIte]
     cases (s.mulSlots mId).req 0 <;> rcases (s.mulSlots mId).shares with _ | ⟨_, _⟩ <;> dsimp only
     split_ifs <;> rfl
   | deliverMul mId _ =>
@@ -814,8 +818,10 @@ theorem AGMWMulPubEq.computeMul_cases {s₁ s₂ : HComMulState} (hp : AGMWMulPu
   have hnone_eq : (s₁.mulSlots mId).shares.isNone = (s₂.mulSlots mId).shares.isNone := by
     rw [← Option.not_isSome, hp.mul_isSome mId, Option.not_isSome]
   dsimp only [agmwSimStepBackdoor]
-  rw [hp.cap_eq, hnone_eq, hp.mul_req mId]
-  by_cases hlt : mId < s₂.cap <;> by_cases hsh : (s₂.mulSlots mId).shares.isNone = true <;>
+  rw [hp.cap_eq, hnone_eq, hp.mul_abort mId, hp.mul_req mId]
+  by_cases hlt : mId < s₂.cap <;>
+    by_cases hsh : ((s₂.mulSlots mId).shares.isNone &&
+      !((s₂.mulSlots mId).aborted 0 && (s₂.mulSlots mId).aborted 1)) = true <;>
     simp only [hlt, hsh, ↓reduceIte, Bool.false_eq_true]
   · cases (s₂.mulSlots mId).req 0 <;> cases (s₂.mulSlots mId).req 1 <;> dsimp only
     case some.some sp0 sp1 =>
@@ -849,8 +855,10 @@ theorem AGMWMulPubEq.commitMulOut_cases {s₁ s₂ : HComMulState} (hp : AGMWMul
         i (if i = 0 then sp.idU else sp.idV) (if i = 0 then u₂ else v₂)) := by
   have hms := hp.mul_isSome mId
   dsimp only [agmwSimStepBackdoor]
-  rw [hp.cap_eq, hp.mul_req mId]
-  by_cases hlt : mId < s₂.cap <;> simp only [hlt, ↓reduceIte]
+  rw [hp.cap_eq, hp.mul_abort mId, hp.mul_req mId]
+  by_cases hlt : mId < s₂.cap <;>
+    by_cases hab : (!(s₂.mulSlots mId).aborted i) = true <;>
+    simp only [hlt, hab, ↓reduceIte, Bool.false_eq_true]
   · cases (s₂.mulSlots mId).req 0 with
     | none => exact Or.inl ⟨rfl, rfl⟩
     | some sp =>
@@ -865,7 +873,7 @@ theorem AGMWMulPubEq.commitMulOut_cases {s₁ s₂ : HComMulState} (hp : AGMWMul
         | exact Or.inl ⟨trivial, trivial⟩
         | exact Or.inr ⟨sp, _, _, _, _, rfl, rfl, rfl, rfl⟩
         | simp_all
-  · exact Or.inl ⟨trivial, trivial⟩
+  all_goals exact Or.inl ⟨trivial, trivial⟩
 
 /-- On `AGMWMulPubEq`-equivalent states, `deliverMul` is either a joint no-op or evaluates
 the delivery condition on aligned `MulSpec` inputs and share pairs `(u₁, v₁)` / `(u₂, v₂)`. -/
@@ -908,12 +916,6 @@ theorem AGMWMulPubEq.deliverMul_cases {s₁ s₂ : HComMulState} (hp : AGMWMulPu
   all_goals exact Or.inl ⟨trivial, trivial⟩
 
 /-! ### Both-corrupt exact simulation (`0 ∈ C ∧ 1 ∈ C`) -/
-
-private theorem agmw_stepInput_corrupt (i : Fin 2) (x : HComMulInput) (hm : HComMulState) :
-    (hm.stepInput i x).2.corrupt = hm.corrupt := by
-  cases x <;>
-    dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput] <;>
-    repeat' (first | rfl | split)
 
 private theorem agmw_simStepBackdoor_corrupt (q : HComMulBackdoor) (hm : HComMulState) :
     (agmwSimStepBackdoor q hm).2.corrupt = hm.corrupt := by
@@ -962,7 +964,7 @@ theorem eval_exec_authGMW2_bothCorrupt (cap : ℕ → ℕ) (κ : ℕ) {C : Finse
       exact hcor
     · rw [closeEval_authGMW2Ideal_subNet] at hy
       supp_cases hy
-      simpa only [routedPure_inl, hall i, ↓reduceIte, agmw_stepInput_corrupt] using hcor
+      simpa only [routedPure_inl, hall i, ↓reduceIte, HComMulState.stepInput_corrupt] using hcor
     · rw [closeEval_authGMW2Ideal_subNet] at hy
       supp_cases hy
       exact (agmw_simStepBackdoor_corrupt bq sS.hm).trans hcor

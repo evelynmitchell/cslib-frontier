@@ -173,14 +173,19 @@ private theorem simStepBackdoor_snd_cases (q : HComMulBackdoor) (s : HComMulStat
   | queryMul _ | abortMul _ _ =>
     dsimp only [agmwSimStepBackdoor]
     split_ifs <;> first | exact Or.inl rfl | exact Or.inr (Or.inr (Or.inl ⟨_, _, rfl⟩))
-  | computeMul mId cs | commitMulOut mId i | deliverMul mId i =>
+  | computeMul mId cs =>
     dsimp only [agmwSimStepBackdoor]
     repeat' split
     all_goals first
       | exact Or.inl rfl
       | exact Or.inr (Or.inr (Or.inr (Or.inl
-          ⟨mId, cs, _, _, _, Option.isNone_iff_eq_none.mp ‹_›, ‹_›, by grind, ‹_›, ‹_›,
+          ⟨mId, cs, _, _, _, Option.isNone_iff_eq_none.mp (by grind), ‹_›, by grind, ‹_›, ‹_›,
             by simp [*]⟩)))
+  | commitMulOut mId i | deliverMul mId i =>
+    dsimp only [agmwSimStepBackdoor]
+    repeat' split
+    all_goals first
+      | exact Or.inl rfl
       | exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl
           ⟨mId, i, _, _, _, ‹_›, ‹_›, by grind, by simp [*]⟩))))
       | exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
@@ -248,8 +253,8 @@ private theorem HMOutSound.setMul {hm : HComMulState} (h : HMOutSound hm) (mId :
   else by simpa [hm'] using h m k (by simpa [hm'] using hk)
 
 attribute [local simp]
-  agmw_stepInput_queryCommit_snd agmw_stepInput_queryOpen_snd
-  agmw_stepInput_queryAnd_snd agmw_stepInput_queryMul_snd
+  HComMulState.stepInput_queryCommit_snd HComMulState.stepInput_queryOpen_snd
+  HComMulState.stepInput_queryAnd_snd HComMulState.stepInput_queryMul_snd
 
 theorem HMOutSound.stepInput {hm : HComMulState} (h : HMOutSound hm)
     (i : Fin 2) (x : HComMulInput) : HMOutSound (hm.stepInput i x).2 := by
