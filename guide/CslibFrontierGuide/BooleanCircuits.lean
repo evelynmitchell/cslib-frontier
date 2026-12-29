@@ -418,8 +418,8 @@ tag := "circuits-next"
 %%%
 
 * *Counting gates.* {name}`AC0Mod` `q` adds gates that count modulo `q`. For two different primes
-  `p` and `q`, they do not help to count modulo `p` ({name}`modGate_notMem_AC0Mod`). The class
-  {name}`ACC0` allows any fixed `q`.
+  `p` and `q`, they are not enough to count modulo `p`
+  ({name}`Smolensky.modGate_notMem_AC0Mod`). The class {name}`ACC0` allows any fixed `q`.
 * *Majority gates.* {name}`TC0` adds gates that find out if at least half of their inputs are
   `true`. Nobody has found a problem in {name}`NP` that is not in this class.
 * *P and NP.* If some problem in {name}`NP` had no circuits of polynomial size, then {name}`P` and
