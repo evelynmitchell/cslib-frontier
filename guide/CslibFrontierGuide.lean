@@ -9,6 +9,7 @@ import CslibFrontierGuide.Probability
 import CslibFrontierGuide.NPCompleteness
 import CslibFrontierGuide.ComplexityClasses
 import CslibFrontierGuide.BooleanCircuits
+import CslibFrontierGuide.CommunicationComplexity
 import CslibFrontierGuide.QuantumComputing
 import CslibFrontierGuide.Cryptography
 import CslibFrontierGuide.UniversalComposability
@@ -49,7 +50,8 @@ of bits, distributions, independent samples and averages. The other chapters fol
   Cook–Levin, reductions, Schaefer's dichotomy and a full `Clique` proof), *Complexity Beyond NP*
   (space classes, Savitch, Immerman–Szelepcsényi, Reingold, randomized classes, Shamir's
   `IP = PSPACE` and Dinur's PCP theorem), *Boolean Circuits* (gates, size, depth, Shannon's
-  counting argument, `P/poly` and `AC0`), *Quantum Computing* (qubits, circuits, interference,
+  counting argument, `P/poly` and `AC0`), *Communication Complexity* (protocols, rectangles and
+  fooling sets), *Quantum Computing* (qubits, circuits, interference,
   entanglement, the Deutsch–Jozsa algorithm, `BQP` and Shor's algorithm), *Probabilistic Programs
   and Cryptography*
   (`ProbComp`, `ppt`, security games, explicit reductions and the assumptions inventory),
@@ -99,6 +101,8 @@ type, docstring and source. Other entry points:
 {include 1 CslibFrontierGuide.ComplexityClasses}
 
 {include 1 CslibFrontierGuide.BooleanCircuits}
+
+{include 1 CslibFrontierGuide.CommunicationComplexity}
 
 {include 1 CslibFrontierGuide.QuantumComputing}
 

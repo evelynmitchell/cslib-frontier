@@ -428,5 +428,5 @@ tag := "circuits-next"
   hierarchy would be equal to its second level ({name}`PH_eq_SigmaP_two_of_NP_subset_PPoly`).
 * *Proofs.* The chapter {ref "proof-complexity"}[Proof Complexity] asks a similar question about the
   size of proofs.
-* *Quantum circuits.* The next chapter, {ref "quantum-computing"}[Quantum Computing], replaces the
-  bits by quantum bits.
+* *Quantum circuits.* The chapter {ref "quantum-computing"}[Quantum Computing] replaces the bits by
+  quantum bits.
